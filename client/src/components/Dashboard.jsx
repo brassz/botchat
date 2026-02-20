@@ -18,6 +18,7 @@ import MessageChart from './MessageChart'
 import QueueStatus from './QueueStatus'
 import MessageLog from './MessageLog'
 import QRCodeTab from './QRCodeTab'
+import AutoSendTab from './AutoSendTab'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
@@ -37,7 +38,7 @@ const Dashboard = ({ socket, whatsappStatus }) => {
   })
   const [messageLog, setMessageLog] = useState([])
   const [filter, setFilter] = useState('all') // all, overdue, dueToday, installments
-  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode
+  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode, autosend
 
   useEffect(() => {
     if (socket) {
@@ -244,6 +245,16 @@ const Dashboard = ({ socket, whatsappStatus }) => {
             >
               📱 QRCODE
             </button>
+            <button
+              onClick={() => setActiveTab('autosend')}
+              className={`flex-1 px-6 py-3 rounded-lg font-semibold transition-colors ${
+                activeTab === 'autosend'
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              📅 Envios Automáticos
+            </button>
           </div>
         </div>
 
@@ -252,6 +263,10 @@ const Dashboard = ({ socket, whatsappStatus }) => {
           <QRCodeTab 
             whatsappStatus={whatsappStatus}
             onStatusChange={handleWhatsappStatusChange}
+          />
+        ) : activeTab === 'autosend' ? (
+          <AutoSendTab 
+            selectedCompany={selectedCompany}
           />
         ) : (
           <>

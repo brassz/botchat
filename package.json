@@ -2,15 +2,21 @@
   "name": "omnibot-cobranca",
   "version": "1.0.0",
   "description": "OmniBot - Painel de cobrança automática via WhatsApp",
-  "main": "server/index.js",
+  "main": "electron-main.js",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "nodemon server/index.js",
     "client": "cd client && npm run dev",
     "install-all": "npm install && cd client && npm install",
-    "setup": "npm install && cd client && npm install && echo Setup completo! Agora crie o arquivo .env com suas credenciais do Supabase."
+    "setup": "npm install && cd client && npm install && echo Setup completo! Agora crie o arquivo .env com suas credenciais do Supabase.",
+    "build": "cd client && npm run build",
+    "electron": "electron .",
+    "electron-dev": "NODE_ENV=development electron .",
+    "build-exe": "npm run build && electron-builder",
+    "build-exe-win": "npm run build && electron-builder --win",
+    "dist": "npm run build && electron-builder"
   },
-  "keywords": ["whatsapp", "wpp-connect", "cobranca", "supabase"],
+  "keywords": ["whatsapp", "wpp-connect", "cobranca", "supabase", "electron"],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -24,7 +30,58 @@
   },
   "devDependencies": {
     "nodemon": "^3.0.1",
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "electron": "^28.0.0",
+    "electron-builder": "^24.9.1"
+  },
+  "build": {
+    "appId": "com.omnibot.cobranca",
+    "productName": "OmniBot",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron-main.js",
+      "server/**/*",
+      "client/dist/**/*",
+      "package.json",
+      "node_modules/**/*",
+      "!node_modules/electron/**/*",
+      "!node_modules/@electron/**/*"
+    ],
+    "extraFiles": [
+      {
+        "from": "env.example",
+        "to": "env.example"
+      },
+      {
+        "from": "INSTRUCOES_WHATSAPP.md",
+        "to": "INSTRUCOES_WHATSAPP.md"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "OmniBot-${version}-portable.exe"
+    }
   }
 }
 

@@ -9,6 +9,7 @@ build/
 client/node_modules/
 client/.next/
 client/dist/
+auto-schedules.json
 
 # managed
 **.data.json

@@ -1,0 +1,29 @@
+========================================
+   INSTRUCOES DE INSTALACAO
+========================================
+
+1. Copie toda a pasta dist-package para onde desejar
+2. Renomeie a pasta se quiser (ex: OmniBot)
+3. Configure o arquivo .env:
+   - Copie env.example para .env
+   - Preencha as credenciais do Supabase para as 4 empresas
+4. Execute OmniBot.exe
+5. O navegador abrira automaticamente em http://localhost:3001
+
+========================================
+   CONFIGURACAO DO .ENV
+========================================
+
+Abra o arquivo env.example e copie o conteudo para um novo arquivo chamado .env
+Preencha as credenciais do Supabase para cada empresa:
+
+- SUPABASE_URL_FRANCA
+- SUPABASE_KEY_FRANCA
+- SUPABASE_URL_LITORAL
+- SUPABASE_KEY_LITORAL
+- SUPABASE_URL_MOGIANA
+- SUPABASE_KEY_MOGIANA
+- SUPABASE_URL_IMPERATRIZ
+- SUPABASE_KEY_IMPERATRIZ
+
+========================================

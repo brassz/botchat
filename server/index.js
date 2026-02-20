@@ -1,3 +1,7 @@
+// Sharp removido - não é necessário para o funcionamento básico do bot
+// O wpp-connect pode usar sharp opcionalmente para processamento de imagens/stickers
+// mas o sistema funciona sem ele
+
 const express = require('express');
 const cors = require('cors');
 const http = require('http');
@@ -7,6 +11,7 @@ require('dotenv').config();
 const whatsappService = require('./services/whatsappService');
 const loanService = require('./services/loanService');
 const queueService = require('./services/queueService');
+const autoSendService = require('./services/autoSendService');
 
 const app = express();
 const server = http.createServer(app);
@@ -18,10 +23,66 @@ const io = socketIo(server, {
 });
 
 const PORT = process.env.PORT || 3001;
+const path = require('path');
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// Servir arquivos estáticos do frontend compilado (quando em produção/executável)
+const fs = require('fs');
+
+// Função para encontrar o diretório do frontend
+function findClientDist() {
+  // Quando executado como executável pkg, os assets são extraídos para um diretório temporário
+  // ou podem estar no mesmo diretório do executável
+  const possiblePaths = [
+    // Desenvolvimento
+    path.join(__dirname, '../../client/dist'),
+    // Executável - mesmo diretório do exe
+    path.join(path.dirname(process.execPath), 'client/dist'),
+    // Executável - diretório atual de trabalho
+    path.join(process.cwd(), 'client/dist'),
+    // Executável - relativo ao __dirname
+    path.join(__dirname, '../client/dist'),
+    // Executável - diretório do executável
+    path.join(path.dirname(process.execPath), 'dist/client/dist'),
+  ];
+  
+  for (const buildPath of possiblePaths) {
+    if (fs.existsSync(buildPath) && fs.existsSync(path.join(buildPath, 'index.html'))) {
+      return buildPath;
+    }
+  }
+  
+  return null;
+}
+
+const clientBuildPath = findClientDist();
+
+if (clientBuildPath) {
+  console.log(`📁 Servindo frontend de: ${clientBuildPath}`);
+  app.use(express.static(clientBuildPath));
+  
+  // Todas as rotas que não são API devem servir o index.html (SPA)
+  app.get('*', (req, res, next) => {
+    // Se for uma rota de API, passar para o próximo middleware
+    if (req.path.startsWith('/api')) {
+      return next();
+    }
+    // Caso contrário, servir o index.html
+    const indexPath = path.join(clientBuildPath, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      res.sendFile(indexPath);
+    } else {
+      res.status(404).send('Frontend não encontrado.');
+    }
+  });
+} else {
+  console.log('⚠️  Frontend não encontrado.');
+  console.log('⚠️  Tentando servir sem frontend (apenas API)...');
+  // Mesmo sem frontend, a API deve funcionar
+}
 
 // Socket.IO para comunicação em tempo real
 io.on('connection', (socket) => {
@@ -254,7 +315,7 @@ app.post('/api/queue/clear', (req, res) => {
 app.post('/api/test/send', async (req, res) => {
   try {
     const { phoneNumber, message } = req.body;
-
+    
     if (!phoneNumber || !message) {
       return res.status(400).json({ 
         success: false, 
@@ -269,36 +330,134 @@ app.post('/api/test/send', async (req, res) => {
   }
 });
 
-// Iniciar servidor
-server.listen(PORT, async () => {
-  console.log(`🚀 Servidor rodando na porta ${PORT}`);
-  console.log(`📱 Inicializando WhatsApp (open-wa)...`);
-  console.log(`📱 Aguarde, isso pode levar alguns segundos...`);
-  console.log(`📱 Se aparecer um QR Code, escaneie com seu WhatsApp`);
-  
+// Rotas de Agendamentos Automáticos
+app.get('/api/auto-send/schedules', (req, res) => {
   try {
-    await whatsappService.initializeWhatsApp();
-    const connected = await whatsappService.isConnected();
-    if (connected) {
-      console.log('✅ WhatsApp conectado com sucesso!');
-    } else {
-      console.log('⚠️  WhatsApp inicializado, mas não conectado ainda.');
-      console.log('⚠️  Aguarde o QR Code aparecer ou inicialize manualmente via /api/whatsapp/init');
-    }
+    const schedules = autoSendService.getAllSchedules();
+    res.json({ success: true, data: schedules });
   } catch (error) {
-    console.error('❌ Erro ao inicializar WhatsApp:', error.message);
-    console.log('⚠️  Você pode inicializar manualmente via /api/whatsapp/init');
-    console.log('⚠️  Ou aguarde alguns segundos e tente novamente');
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('🛑 Encerrando servidor...');
-  await whatsappService.closeConnection();
-  server.close(() => {
-    console.log('✅ Servidor encerrado');
-    process.exit(0);
-  });
+app.post('/api/auto-send/schedules', (req, res) => {
+  try {
+    const { name, company, time, days, filters, delayMinutes, active } = req.body;
+    
+    if (!name || !company || !time || !days || !filters || filters.length === 0) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Nome, empresa, horário, dias e filtros são obrigatórios' 
+      });
+    }
+    
+    const schedule = autoSendService.createSchedule({
+      name,
+      company,
+      time,
+      days,
+      filters,
+      delayMinutes: delayMinutes || 7,
+      active: active !== false
+    });
+    
+    res.json({ success: true, data: schedule });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
 });
+
+app.put('/api/auto-send/schedules/:id', (req, res) => {
+  try {
+    const { id } = req.params;
+    const updates = req.body;
+    
+    const schedule = autoSendService.updateSchedule(id, updates);
+    res.json({ success: true, data: schedule });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.delete('/api/auto-send/schedules/:id', (req, res) => {
+  try {
+    const { id } = req.params;
+    autoSendService.deleteSchedule(id);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post('/api/auto-send/schedules/:id/execute', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const schedule = autoSendService.getScheduleById(id);
+    
+    if (!schedule) {
+      return res.status(404).json({ success: false, error: 'Agendamento não encontrado' });
+    }
+    
+    // Executar manualmente
+    await autoSendService.executeSchedule(schedule);
+    res.json({ success: true, message: 'Agendamento executado com sucesso' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Iniciar servidor apenas se executado diretamente (não quando importado pelo Electron)
+if (require.main === module) {
+  // Modo standalone - executado diretamente
+  server.listen(PORT, async () => {
+    console.log(`🚀 Servidor rodando na porta ${PORT}`);
+    console.log(`📱 Acesse: http://localhost:${PORT}`);
+    console.log(`📱 Inicializando WhatsApp (wpp-connect)...`);
+    console.log(`📱 Aguarde, isso pode levar alguns segundos...`);
+    console.log(`📱 Se aparecer um QR Code, escaneie com seu WhatsApp`);
+    console.log(`\n⚠️  Pressione Ctrl+C para encerrar.\n`);
+    
+    try {
+      await whatsappService.initializeWhatsApp();
+      const connected = await whatsappService.isConnected();
+      if (connected) {
+        console.log('✅ WhatsApp conectado com sucesso!');
+      } else {
+        console.log('⚠️  WhatsApp inicializado, mas não conectado ainda.');
+        console.log('⚠️  Aguarde o QR Code aparecer ou inicialize manualmente via /api/whatsapp/init');
+      }
+    } catch (error) {
+      console.error('❌ Erro ao inicializar WhatsApp:', error.message);
+      console.log('⚠️  Você pode inicializar manualmente via /api/whatsapp/init');
+      console.log('⚠️  Ou aguarde alguns segundos e tente novamente');
+    }
+  });
+
+  // Encerrar servidor graciosamente
+  process.on('SIGINT', async () => {
+    console.log('\n\n🛑 Encerrando servidor...');
+    await whatsappService.closeConnection();
+    server.close(() => {
+      console.log('✅ Servidor encerrado');
+      process.exit(0);
+    });
+  });
+
+  process.on('SIGTERM', async () => {
+    console.log('🛑 Encerrando servidor...');
+    await whatsappService.closeConnection();
+    server.close(() => {
+      console.log('✅ Servidor encerrado');
+      process.exit(0);
+    });
+  });
+} else {
+  // Modo Electron - importado pelo electron-main.js
+  server.listen(PORT, () => {
+    console.log(`✅ Servidor Express rodando na porta ${PORT}`);
+  });
+}
+
+// Exportar app e server para uso externo
+module.exports = { app, server, io };
 
