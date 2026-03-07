@@ -12,6 +12,7 @@ import {
   AlertCircle
 } from 'lucide-react'
 import CompanySelector from './CompanySelector'
+import InstanceSelector from './InstanceSelector'
 import LoanList from './LoanList'
 import StatsCards from './StatsCards'
 import MessageChart from './MessageChart'
@@ -19,10 +20,11 @@ import QueueStatus from './QueueStatus'
 import MessageLog from './MessageLog'
 import QRCodeTab from './QRCodeTab'
 import AutoSendTab from './AutoSendTab'
+import RemarketingTab from './RemarketingTab'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002')
 
-const Dashboard = ({ socket, whatsappStatus }) => {
+const Dashboard = ({ socket, whatsappStatus, onInstanceChange }) => {
   const [selectedCompany, setSelectedCompany] = useState('franca')
   const [loans, setLoans] = useState([])
   const [filteredLoans, setFilteredLoans] = useState([])
@@ -38,12 +40,15 @@ const Dashboard = ({ socket, whatsappStatus }) => {
   })
   const [messageLog, setMessageLog] = useState([])
   const [filter, setFilter] = useState('all') // all, overdue, dueToday, installments
-  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode, autosend
+  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode, autosend, remarketing
+  const [selectedInstance, setSelectedInstance] = useState(null)
 
   useEffect(() => {
     if (socket) {
       socket.on('queue-event', (event) => {
-        if (event.type === 'processing') {
+        if (event.type === 'stopped') {
+          setStats(event.stats)
+        } else if (event.type === 'processing') {
           setMessageLog(prev => [{
             id: Date.now(),
             type: 'processing',
@@ -70,7 +75,7 @@ const Dashboard = ({ socket, whatsappStatus }) => {
       })
 
       socket.on('stats', (newStats) => {
-        setStats(newStats)
+        setStats(newStats || {})
       })
     }
 
@@ -85,11 +90,10 @@ const Dashboard = ({ socket, whatsappStatus }) => {
   useEffect(() => {
     fetchLoans()
     fetchStats()
-    
-    // Atualizar estatísticas a cada 5 segundos
+
     const interval = setInterval(fetchStats, 5000)
     return () => clearInterval(interval)
-  }, [selectedCompany]) // Recarregar quando a empresa mudar
+  }, [selectedCompany])
 
   useEffect(() => {
     filterLoans()
@@ -116,10 +120,21 @@ const Dashboard = ({ socket, whatsappStatus }) => {
     try {
       const response = await axios.get(`${API_URL}/api/queue/stats`)
       if (response.data.success) {
-        setStats(response.data.stats)
+        setStats(response.data.stats || {})
       }
     } catch (error) {
       console.error('Erro ao buscar estatísticas:', error)
+    }
+  }
+
+  const handleStopQueue = async () => {
+    if (!window.confirm('Interromper o envio de mensagens? As mensagens na fila serão canceladas.')) return
+    try {
+      await axios.post(`${API_URL}/api/queue/stop`)
+      fetchStats()
+    } catch (err) {
+      console.error('Erro ao interromper:', err)
+      alert('Erro ao interromper: ' + (err.response?.data?.error || err.message))
     }
   }
 
@@ -255,18 +270,38 @@ const Dashboard = ({ socket, whatsappStatus }) => {
             >
               📅 Envios Automáticos
             </button>
+            <button
+              onClick={() => setActiveTab('remarketing')}
+              className={`flex-1 px-6 py-3 rounded-lg font-semibold transition-colors ${
+                activeTab === 'remarketing'
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              🎯 Remarketing
+            </button>
           </div>
         </div>
 
         {/* Tab Content */}
         {activeTab === 'qrcode' ? (
-          <QRCodeTab 
+          <QRCodeTab
             whatsappStatus={whatsappStatus}
             onStatusChange={handleWhatsappStatusChange}
+            selectedInstance={selectedInstance}
+            onSelectInstance={(id) => {
+              setSelectedInstance(id)
+              onInstanceChange?.()
+            }}
           />
         ) : activeTab === 'autosend' ? (
           <AutoSendTab 
             selectedCompany={selectedCompany}
+          />
+        ) : activeTab === 'remarketing' ? (
+          <RemarketingTab
+            socket={socket}
+            whatsappStatus={whatsappStatus}
           />
         ) : (
           <>
@@ -276,11 +311,19 @@ const Dashboard = ({ socket, whatsappStatus }) => {
         {/* Company Selector and Actions */}
         <div className="glass rounded-2xl p-6 mb-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <CompanySelector
-              selectedCompany={selectedCompany}
-              onSelect={setSelectedCompany}
-            />
-            
+            <div className="flex flex-wrap items-center gap-6">
+              <CompanySelector
+                selectedCompany={selectedCompany}
+                onSelect={setSelectedCompany}
+              />
+              <InstanceSelector
+                selectedInstance={selectedInstance}
+                onSelect={(id) => {
+                  setSelectedInstance(id)
+                  onInstanceChange?.()
+                }}
+              />
+            </div>
             <div className="flex gap-3">
               <button
                 onClick={fetchLoans}
@@ -370,7 +413,7 @@ const Dashboard = ({ socket, whatsappStatus }) => {
 
           {/* Sidebar */}
           <div className="space-y-6">
-            <QueueStatus stats={stats} />
+            <QueueStatus stats={stats} onStop={handleStopQueue} />
             <MessageChart stats={stats} />
             <MessageLog messages={messageLog} />
           </div>

@@ -286,6 +286,64 @@ async function getInstallmentLoans(company = null) {
 }
 
 /**
+ * Busca empréstimos quitados da tabela paid_loans (para remarketing)
+ * Busca paid_loans e clients separadamente (evita problemas de relação no Supabase)
+ */
+async function getPaidLoans(company = null) {
+  try {
+    const supabase = getSupabaseClient(company);
+
+    // 1. Buscar paid_loans
+    const { data: paidLoansData, error: paidError } = await supabase
+      .from('paid_loans')
+      .select('*');
+
+    if (paidError) {
+      console.error('Erro ao buscar paid_loans:', paidError);
+      throw paidError;
+    }
+
+    if (!paidLoansData || paidLoansData.length === 0) {
+      console.log('🔍 Remarketing: nenhum empréstimo quitado encontrado');
+      return [];
+    }
+
+    // 2. Buscar clientes pelos client_id únicos
+    const clientIds = [...new Set(paidLoansData.map((p) => p.client_id).filter(Boolean))];
+
+    const { data: clientsData, error: clientsError } = await supabase
+      .from('clients')
+      .select('id, name, phone, email, cpf')
+      .in('id', clientIds);
+
+    if (clientsError) {
+      console.error('Erro ao buscar clients:', clientsError);
+      throw clientsError;
+    }
+
+    // 3. Criar mapa de clientes e mesclar
+    const clientsMap = (clientsData || []).reduce((acc, c) => {
+      acc[c.id] = c;
+      return acc;
+    }, {});
+
+    const withClients = paidLoansData
+      .map((pl) => ({
+        ...pl,
+        clients: clientsMap[pl.client_id] || null
+      }))
+      .filter((pl) => pl.clients && pl.clients.phone);
+
+    console.log(`🔍 Remarketing: encontrados ${withClients.length} empréstimos quitados com telefone`);
+
+    return withClients;
+  } catch (error) {
+    console.error('Erro ao buscar empréstimos quitados:', error);
+    throw error;
+  }
+}
+
+/**
  * Calcula o valor restante do empréstimo
  */
 async function calculateRemainingAmount(loanId, company = null) {
@@ -406,6 +464,7 @@ module.exports = {
   getOverdueLoans,
   getDueTodayLoans,
   getInstallmentLoans,
+  getPaidLoans,
   calculateRemainingAmount,
   calculateInterest,
   calculateFine,

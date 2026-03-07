@@ -64,7 +64,7 @@ function openBrowser(url) {
 
 // Iniciar servidor e abrir navegador
 async function start() {
-  const port = process.env.PORT || 3001;
+  const port = process.env.PORT || 3002;
   const url = `http://localhost:${port}`;
   
   console.log('🚀 Iniciando OmniBot...');
@@ -77,7 +77,7 @@ async function start() {
     // Iniciar servidor
     server.listen(port, async () => {
       console.log(`✅ Servidor rodando na porta ${port}`);
-      console.log(`📱 Inicializando WhatsApp (wpp-connect)...`);
+      console.log(`📱 Inicializando WhatsApp (${process.env.WHATSAPP_PROVIDER || 'webjs'})...`);
       console.log(`📱 Aguarde, isso pode levar alguns segundos...\n`);
       
       // Inicializar WhatsApp em background (não bloquear)
@@ -122,16 +122,24 @@ async function start() {
     });
     
     // Manter o processo vivo
-    process.on('SIGINT', () => {
+    process.on('SIGINT', async () => {
       console.log('\n\n🛑 Encerrando OmniBot...');
+      try {
+        const whatsappService = require('./services/whatsappService');
+        await whatsappService.closeConnection();
+      } catch (e) {}
       server.close(() => {
         console.log('✅ Servidor encerrado');
         process.exit(0);
       });
     });
     
-    process.on('SIGTERM', () => {
+    process.on('SIGTERM', async () => {
       console.log('\n\n🛑 Encerrando OmniBot...');
+      try {
+        const whatsappService = require('./services/whatsappService');
+        await whatsappService.closeConnection();
+      } catch (e) {}
       server.close(() => {
         console.log('✅ Servidor encerrado');
         process.exit(0);
@@ -166,7 +174,7 @@ start().catch((error) => {
   console.log('\n⚠️  Verifique se:');
   console.log('   1. O arquivo .env está configurado corretamente');
   console.log('   2. A pasta client/dist existe (frontend compilado)');
-  console.log('   3. A porta 3001 não está sendo usada por outro aplicativo');
+  console.log('   3. A porta 3002 não está sendo usada por outro aplicativo');
   console.log('\n⚠️  Pressione qualquer tecla para sair...');
   
   // Manter o console aberto no Windows

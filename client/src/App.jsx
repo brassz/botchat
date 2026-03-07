@@ -5,7 +5,7 @@ import Dashboard from './components/Dashboard'
 import AnimatedBackground from './components/AnimatedBackground'
 import './App.css'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002')
 
 function App() {
   const [socket, setSocket] = useState(null)
@@ -20,8 +20,10 @@ function App() {
     // Verificar status do WhatsApp
     checkWhatsappStatus()
 
-    // Cleanup
+    // Polling: re-verificar status a cada 10s (detecta quando desconecta no celular)
+    const interval = setInterval(checkWhatsappStatus, 10000)
     return () => {
+      clearInterval(interval)
       newSocket.close()
     }
   }, [])
@@ -43,7 +45,7 @@ function App() {
     try {
       setIsLoading(true)
       const response = await axios.post(`${API_URL}/api/whatsapp/init`, {}, {
-        timeout: 10000 // 10 segundos de timeout
+        timeout: 90000
       })
       if (response.data.success) {
         setWhatsappStatus(response.data.connected)
@@ -82,7 +84,11 @@ function App() {
             </button>
           </div>
         )}
-        <Dashboard socket={socket} whatsappStatus={whatsappStatus} />
+        <Dashboard
+          socket={socket}
+          whatsappStatus={whatsappStatus}
+          onInstanceChange={checkWhatsappStatus}
+        />
       </div>
     </div>
   )

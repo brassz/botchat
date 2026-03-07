@@ -1,106 +1,90 @@
-# 📱 Como Conectar o WhatsApp no Executável OmniBot
+# 📱 Como Conectar o WhatsApp no OmniBot
 
-## Passo a Passo para Conectar
+O OmniBot suporta três provedores (configure no .env):
 
-### 1. Execute o Executável
-- Execute o arquivo `OmniBot.exe` (ou `OmniBot Setup` se instalou)
-- A janela do aplicativo abrirá automaticamente
+- **webjs** (padrão): whatsapp-web.js – QR Code funciona direto no painel, sem serviços externos
+- **wppconnect**: WPPConnect (requer @wppconnect-team/wppconnect)
+- **evolution**: Evolution API (requer Docker com PostgreSQL + Redis)
 
-### 2. Configure o Arquivo .env
-Antes de conectar o WhatsApp, você precisa configurar as credenciais do Supabase:
+## Provedor webjs (padrão, recomendado)
 
-1. Copie o arquivo `env.example` para `.env` na mesma pasta do executável
-2. Abra o arquivo `.env` com um editor de texto
-3. Preencha as credenciais do Supabase para cada empresa:
-   ```
-   SUPABASE_URL_FRANCA=seu_url_aqui
-   SUPABASE_KEY_FRANCA=sua_chave_aqui
-   SUPABASE_URL_LITORAL=seu_url_aqui
-   SUPABASE_KEY_LITORAL=sua_chave_aqui
-   SUPABASE_URL_MOGIANA=seu_url_aqui
-   SUPABASE_KEY_MOGIANA=sua_chave_aqui
-   SUPABASE_URL_IMPERATRIZ=seu_url_aqui
-   SUPABASE_KEY_IMPERATRIZ=sua_chave_aqui
-   ```
-4. Salve o arquivo
+Com `WHATSAPP_PROVIDER=webjs` no .env (ou sem definir, pois é o padrão):
 
-### 3. Reinicie o Executável
-- Feche o aplicativo completamente
-- Execute novamente o `OmniBot.exe`
+1. Execute `npm install` (instala whatsapp-web.js e dependências)
+2. Abra a aba QRCODE no painel
+3. Clique em "Inicializar WhatsApp"
+4. Escaneie o QR Code com seu WhatsApp
 
-### 4. Conecte o WhatsApp
+Não requer Docker nem Evolution API. A sessão fica salva em `whatsapp-session/wwebjs_auth`.
 
-1. **Acesse a aba "📱 QRCODE"**
-   - No painel principal, clique na aba "📱 QRCODE" no topo
+---
 
-2. **Inicialize o WhatsApp**
-   - Se não aparecer o QR Code automaticamente, clique no botão **"Inicializar WhatsApp"**
-   - Aguarde alguns segundos enquanto o sistema gera o QR Code
+## Provedor wppconnect
 
-3. **Escaneie o QR Code**
-   - Abra o WhatsApp no seu celular
-   - Vá em **Configurações** → **Aparelhos conectados**
-   - Toque em **Conectar um aparelho**
-   - Escaneie o QR Code que aparece na tela do aplicativo
+Com `WHATSAPP_PROVIDER=wppconnect` no .env:
 
-4. **Aguarde a Conexão**
-   - Após escanear, o sistema detectará automaticamente a conexão
-   - Você verá a mensagem "✅ WhatsApp Conectado!"
-   - O QR Code desaparecerá e o sistema estará pronto para enviar mensagens
+1. Instale o pacote: `@wppconnect-team/wppconnect`
+2. Abra a aba QRCODE
+3. Clique em "Inicializar WhatsApp"
+4. Escaneie o QR Code
 
-## ✅ Verificação de Conexão
+---
 
-Após conectar, você verá:
-- Status: **"✅ WhatsApp Conectado!"** na aba QRCODE
-- Botões de envio habilitados na aba "💰 Cobrança"
-- Sistema pronto para enviar mensagens automaticamente
+## Provedor Evolution API
 
-## 🔄 Se o QR Code Expirar
+Você precisa ter a Evolution API rodando antes de usar.
 
-Se o QR Code expirar ou não funcionar:
+### Opção 1: Docker Compose (recomendado)
 
-1. Clique no botão **"Atualizar QR Code"** na aba QRCODE
-2. Ou clique em **"Reinicializar"** para gerar um novo QR Code
-3. Escaneie o novo código com seu WhatsApp
+A Evolution API precisa de PostgreSQL e Redis:
 
-## 🔌 Desconectar o WhatsApp
+```bash
+docker compose -f docker-compose.evolution.yml up -d
+```
 
-Se precisar desconectar:
+### Opção 2: Instalação manual
 
-1. Vá para a aba "📱 QRCODE"
-2. Clique no botão **"Desconectar WhatsApp"**
-3. Um novo QR Code será gerado automaticamente
-4. Escaneie novamente para reconectar
+Siga a documentação oficial: https://doc.evolution-api.com/
 
-## ⚠️ Importante
+## Configuração no .env (Evolution)
 
-- **Mantenha o aplicativo aberto** enquanto usar o WhatsApp
-- A sessão do WhatsApp é salva na pasta `whatsapp-session/` (criada automaticamente)
-- Se fechar o aplicativo, pode precisar escanear o QR Code novamente na próxima vez
-- Certifique-se de ter **internet ativa** para conectar o WhatsApp
+```
+WHATSAPP_PROVIDER=evolution
+EVOLUTION_API_URL=http://localhost:3000
+EVOLUTION_API_KEY=omnibot-evolution-key
+EVOLUTION_INSTANCE_NAME=omnibot
+```
 
-## 🆘 Problemas Comuns
+## Passo a Passo (webjs)
+
+### 1. Execute o OmniBot
+- Inicie o servidor ou executável
+
+### 2. Acesse a aba "📱 QRCODE"
+
+### 3. Clique em "Inicializar WhatsApp"
+
+### 4. Escaneie o QR Code
+- Abra o WhatsApp no celular
+- **Configurações** → **Aparelhos conectados** → **Conectar um aparelho**
+- Escaneie o QR Code do painel
+
+### 5. Pronto!
+- O status mostrará "✅ WhatsApp Conectado!"
+
+## Desconectar
+
+1. Aba "📱 QRCODE"
+2. Clique em **"Desconectar WhatsApp"**
+3. Um novo QR será gerado para reconectar
+
+## Problemas Comuns (webjs)
 
 ### QR Code não aparece
-- Verifique se o arquivo `.env` está configurado corretamente
-- Clique em "Inicializar WhatsApp" manualmente
-- Aguarde alguns segundos (pode levar até 30 segundos)
+- Clique em "Inicializar WhatsApp"
+- Aguarde alguns segundos (o navegador headless precisa iniciar)
+- Verifique os logs do servidor
 
-### WhatsApp não conecta após escanear
-- Aguarde alguns segundos (a conexão pode demorar)
-- Tente desconectar e reconectar
-- Verifique sua conexão com a internet
-
-### Erro ao inicializar
-- Verifique se as credenciais do Supabase estão corretas no `.env`
-- Certifique-se de que o arquivo `.env` está na mesma pasta do executável
-- Reinicie o aplicativo
-
-## 📞 Suporte
-
-Se tiver problemas, verifique:
-1. Arquivo `.env` configurado corretamente
-2. Conexão com internet ativa
-3. WhatsApp atualizado no celular
-4. Firewall/antivírus não bloqueando o aplicativo
-
+### "WhatsApp não conectado"
+- Certifique-se de ter escaneado o QR
+- Tente "Desconectar" e gerar novo QR

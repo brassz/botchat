@@ -3,7 +3,7 @@ const path = require('path');
 const http = require('http');
 
 let mainWindow = null;
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3002;
 const SERVER_URL = `http://localhost:${PORT}`;
 
 // Função para verificar se o servidor está rodando

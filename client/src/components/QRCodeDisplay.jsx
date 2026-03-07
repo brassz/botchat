@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { RefreshCw, X } from 'lucide-react'
 import axios from 'axios'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002')
 
 const QRCodeDisplay = ({ onConnected, onClose }) => {
   const [qrCode, setQrCode] = useState(null)

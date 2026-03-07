@@ -8,6 +8,23 @@ const http = require('http');
 const socketIo = require('socket.io');
 require('dotenv').config();
 
+// Evita crash por erros transitórios do Puppeteer
+process.on('uncaughtException', (err) => {
+  const isPuppeteerTransient = err.message && (
+    err.message.includes('Protocol error (Network.getResponseBody)') ||
+    err.message.includes('Target closed') ||
+    err.name === 'TargetCloseError'
+  );
+  if (isPuppeteerTransient) {
+    console.error('⚠️ Erro transitório do Puppeteer (ignorado):', err.message);
+    const ws = require('./services/whatsappService');
+    if (ws.closeConnection) ws.closeConnection().catch(() => {});
+    return;
+  }
+  console.error('UncaughtException:', err);
+  process.exit(1);
+});
+
 const whatsappService = require('./services/whatsappService');
 const loanService = require('./services/loanService');
 const queueService = require('./services/queueService');
@@ -22,7 +39,7 @@ const io = socketIo(server, {
   }
 });
 
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3002;
 const path = require('path');
 
 // Middleware
@@ -113,15 +130,9 @@ app.post('/api/whatsapp/init', async (req, res) => {
   try {
     const forceReconnect = req.body.forceReconnect || false;
     console.log('📱 Iniciando WhatsApp via API...', forceReconnect ? '(forçando reconexão)' : '');
-    
-    // Inicializar em background para não travar a resposta
-    whatsappService.initializeWhatsApp('omnibot-session', forceReconnect).catch(err => {
-      console.error('❌ Erro ao inicializar WhatsApp em background:', err);
-    });
-    
-    // Aguardar um pouco para verificar se inicializou
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
+
+    await whatsappService.initializeWhatsApp('omnibot-session', forceReconnect);
+
     const connected = await whatsappService.isConnected();
     
     res.json({ 
@@ -151,26 +162,116 @@ app.get('/api/whatsapp/status', async (req, res) => {
   }
 });
 
-// Obter QR Code
+// Instâncias Evolution API
+const instanceSelector = require('./services/instanceSelector');
+app.get('/api/instances', (req, res) => {
+  try {
+    const instances = instanceSelector.getInstances();
+    const current = instanceSelector.getCurrentInstance();
+    res.json({ success: true, instances, current: { id: current.id, name: current.name } });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+app.post('/api/instances/select', (req, res) => {
+  try {
+    const { instanceId } = req.body || {};
+    const inst = instanceSelector.setCurrentInstance(instanceId);
+    if (!inst) {
+      return res.status(400).json({ success: false, error: 'Instância não encontrada' });
+    }
+    res.json({ success: true, current: { id: inst.id, name: inst.name } });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Handler para webhooks da Evolution API
+function handleEvolutionWebhook(req, res) {
+  try {
+    const body = req.body || {};
+    const event = body.event || body.type || body.eventType || req.path || '';
+    const data = body.data || body;
+    const base64 = data?.base64 || data?.base64Image || data?.base64ImageUrl || data?.qrcode || body?.base64 || body?.base64Image || body?.qrcode;
+    const isQR = /QRCODE|qrcode/i.test(String(event)) || /qrcode/.test(req.path);
+    if (base64) {
+      whatsappService.setQRFromWebhook(base64);
+      if (isQR) console.log('📱 Evolution: QR Code recebido via webhook');
+    }
+    res.status(200).send();
+  } catch (e) {
+    res.status(200).send();
+  }
+}
+
+// Webhook Evolution API - URL única
+app.post('/api/whatsapp/webhook-evolution', handleEvolutionWebhook);
+
+// Rotas que a Evolution usa quando webhook_by_events=true (evento por URL)
+app.post('/connection-update', handleEvolutionWebhook);
+app.post('/qrcode-updated', handleEvolutionWebhook);
+app.post('/qrcode.updated', handleEvolutionWebhook);
+
+// Debug: ver resposta bruta do connect (remover em produção)
+app.get('/api/whatsapp/qrcode-debug', async (req, res) => {
+  try {
+    const current = whatsappService.getCurrentInstance?.();
+    const instance = current?.instanceName || process.env.EVOLUTION_INSTANCE_NAME || 'omni2';
+    const url = `${process.env.EVOLUTION_API_URL || 'http://localhost:3000'}/instance/connect/${instance}`;
+    const headers = { apikey: current?.apiKey || process.env.EVOLUTION_API_KEY || '' };
+    const r = await fetch(url, { headers });
+    const data = await r.json();
+    res.json({ status: r.status, data });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Obter QR Code (quando não conectado, garante instância + QR no painel)
 app.get('/api/whatsapp/qrcode', async (req, res) => {
   try {
     const qr = await whatsappService.getQRCode();
     const connected = await whatsappService.isConnected();
     res.json({ 
-      qr, 
+      qr: connected ? null : qr, 
       connected,
-      hasQR: !!qr 
+      hasQR: !!qr && !connected 
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
+// Reset completo: deleta instância na Evolution e força nova conexão com syncFullHistory:false
+app.post('/api/whatsapp/reset-instance', async (req, res) => {
+  try {
+    const current = whatsappService.getCurrentInstance?.();
+    const INSTANCE = current?.instanceName || process.env.EVOLUTION_INSTANCE_NAME || 'omni2';
+    const EVOLUTION_URL = process.env.EVOLUTION_API_URL || 'http://localhost:3000';
+    const EVOLUTION_KEY = current?.apiKey || process.env.EVOLUTION_API_KEY || '';
+
+    console.log('🔄 Resetando instância na Evolution...');
+    const url = `${EVOLUTION_URL.replace(/\/$/, '')}/instance/delete/${INSTANCE}`;
+    const r = await fetch(url, { method: 'DELETE', headers: { apikey: EVOLUTION_KEY } });
+    if (!r.ok && r.status !== 404) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(err.response?.message?.[0] || err.error || `Evolution API ${r.status}`);
+    }
+    await whatsappService.disconnectWhatsApp();
+    console.log('✅ Instância deletada. Próxima conexão usará syncFullHistory:false.');
+    res.json({ success: true, message: 'Instância resetada. Clique em Inicializar WhatsApp e escaneie o novo QR.' });
+  } catch (error) {
+    console.error('❌ Erro no reset:', error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // Desconectar WhatsApp
 app.post('/api/whatsapp/disconnect', async (req, res) => {
   try {
-    console.log('🔌 Desconectando WhatsApp via API...');
-    const result = await whatsappService.disconnectWhatsApp();
+    const { instanceId } = req.body || {};
+    console.log('🔌 Desconectando WhatsApp via API...', instanceId ? `(instância: ${instanceId})` : '');
+    const result = await whatsappService.disconnectWhatsApp(instanceId);
     
     if (result.success) {
       res.json({ 
@@ -225,6 +326,17 @@ app.get('/api/loans/installments', async (req, res) => {
   }
 });
 
+// Buscar empréstimos quitados (remarketing)
+app.get('/api/loans/paid', async (req, res) => {
+  try {
+    const company = req.query.company || null;
+    const loans = await loanService.getPaidLoans(company);
+    res.json({ success: true, data: loans, count: loans.length });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // Buscar todos os empréstimos para cobrança
 // Busca: vencidos (overdue) + due_today + installments
 app.get('/api/loans/all', async (req, res) => {
@@ -256,19 +368,19 @@ app.get('/api/loans/all', async (req, res) => {
 // Adicionar empréstimos à fila de envio
 app.post('/api/queue/add', async (req, res) => {
   try {
-    const { loans, companyKey, delayMinutes } = req.body;
+    const { loans, companyKey, delayMinutes, messageType } = req.body;
 
     if (!loans || !Array.isArray(loans) || loans.length === 0) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Lista de empréstimos é obrigatória' 
+      return res.status(400).json({
+        success: false,
+        error: 'Lista de empréstimos é obrigatória'
       });
     }
 
     if (!companyKey) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Chave da empresa é obrigatória' 
+      return res.status(400).json({
+        success: false,
+        error: 'Chave da empresa é obrigatória'
       });
     }
 
@@ -276,12 +388,12 @@ app.post('/api/queue/add', async (req, res) => {
     const addedItems = [];
 
     for (const loan of loans) {
-      const item = queueService.addToQueue(loan, companyKey, delay);
+      const item = queueService.addToQueue(loan, companyKey, delay, messageType || 'cobranca');
       addedItems.push(item);
     }
 
-    res.json({ 
-      success: true, 
+    res.json({
+      success: true,
       message: `${addedItems.length} empréstimo(s) adicionado(s) à fila`,
       items: addedItems,
       stats: queueService.getStats()
@@ -306,6 +418,16 @@ app.post('/api/queue/clear', (req, res) => {
   try {
     queueService.clearQueue();
     res.json({ success: true, message: 'Fila limpa com sucesso' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Interromper envio de mensagens
+app.post('/api/queue/stop', (req, res) => {
+  try {
+    queueService.stopQueue();
+    res.json({ success: true, message: 'Envio interrompido' });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -342,12 +464,12 @@ app.get('/api/auto-send/schedules', (req, res) => {
 
 app.post('/api/auto-send/schedules', (req, res) => {
   try {
-    const { name, company, time, days, filters, delayMinutes, active } = req.body;
+    const { name, company, time, days, filters, delayMinutes, instanceId, active } = req.body;
     
     if (!name || !company || !time || !days || !filters || filters.length === 0) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Nome, empresa, horário, dias e filtros são obrigatórios' 
+      return res.status(400).json({
+        success: false,
+        error: 'Nome, empresa, horário, dias e filtros são obrigatórios'
       });
     }
     
@@ -358,6 +480,7 @@ app.post('/api/auto-send/schedules', (req, res) => {
       days,
       filters,
       delayMinutes: delayMinutes || 7,
+      instanceId: instanceId || null,
       active: active !== false
     });
     
@@ -406,31 +529,22 @@ app.post('/api/auto-send/schedules/:id/execute', async (req, res) => {
   }
 });
 
+// Handler para EADDRINUSE - evita crash "UncaughtException"
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n❌ Porta ${PORT} em uso. Aguarde alguns segundos ou execute: fuser -k ${PORT}/tcp\n`);
+  }
+  process.exit(1);
+});
+
 // Iniciar servidor apenas se executado diretamente (não quando importado pelo Electron)
 if (require.main === module) {
   // Modo standalone - executado diretamente
   server.listen(PORT, async () => {
     console.log(`🚀 Servidor rodando na porta ${PORT}`);
     console.log(`📱 Acesse: http://localhost:${PORT}`);
-    console.log(`📱 Inicializando WhatsApp (wpp-connect)...`);
-    console.log(`📱 Aguarde, isso pode levar alguns segundos...`);
-    console.log(`📱 Se aparecer um QR Code, escaneie com seu WhatsApp`);
+    console.log(`📱 Inicialize o WhatsApp pela aba QRCODE no painel`);
     console.log(`\n⚠️  Pressione Ctrl+C para encerrar.\n`);
-    
-    try {
-      await whatsappService.initializeWhatsApp();
-      const connected = await whatsappService.isConnected();
-      if (connected) {
-        console.log('✅ WhatsApp conectado com sucesso!');
-      } else {
-        console.log('⚠️  WhatsApp inicializado, mas não conectado ainda.');
-        console.log('⚠️  Aguarde o QR Code aparecer ou inicialize manualmente via /api/whatsapp/init');
-      }
-    } catch (error) {
-      console.error('❌ Erro ao inicializar WhatsApp:', error.message);
-      console.log('⚠️  Você pode inicializar manualmente via /api/whatsapp/init');
-      console.log('⚠️  Ou aguarde alguns segundos e tente novamente');
-    }
   });
 
   // Encerrar servidor graciosamente

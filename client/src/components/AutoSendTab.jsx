@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Plus, Trash2, Edit2, Play, Clock, Calendar, Filter } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002');
 
 const AutoSendTab = ({ selectedCompany }) => {
   const [schedules, setSchedules] = useState([]);
@@ -16,8 +16,15 @@ const AutoSendTab = ({ selectedCompany }) => {
     days: ['all'],
     filters: [],
     delayMinutes: 7,
+    instanceId: 'omnibot2',
     active: true
   });
+
+  const instanceOptions = [
+    { value: 'omnibot2', label: 'OmniBot 2' },
+    { value: 'vinicius', label: 'Vinicius' },
+    { value: 'douglas', label: 'Douglas' }
+  ];
 
   const daysOptions = [
     { value: 'all', label: 'Todos os Dias' },
@@ -112,6 +119,7 @@ const AutoSendTab = ({ selectedCompany }) => {
       days: schedule.days,
       filters: schedule.filters,
       delayMinutes: schedule.delayMinutes || 7,
+      instanceId: schedule.instanceId || 'omnibot2',
       active: schedule.active !== false
     });
     setShowModal(true);
@@ -148,6 +156,7 @@ const AutoSendTab = ({ selectedCompany }) => {
       days: ['all'],
       filters: [],
       delayMinutes: 7,
+      instanceId: 'omnibot2',
       active: true
     });
   };
@@ -283,6 +292,13 @@ const AutoSendTab = ({ selectedCompany }) => {
                         <span className="uppercase">{schedule.company}</span>
                       </div>
                       
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">Instância:</span>
+                        <span>
+                          {instanceOptions.find(o => o.value === schedule.instanceId)?.label || schedule.instanceId || 'OmniBot 2'}
+                        </span>
+                      </div>
+                      
                       {schedule.lastRun && (
                         <div className="flex items-center gap-2">
                           <span className="font-semibold">Última execução:</span>
@@ -359,6 +375,22 @@ const AutoSendTab = ({ selectedCompany }) => {
                   required
                   placeholder="Ex: Envio Manhã - Vencidos"
                 />
+              </div>
+              
+              <div>
+                <label className="block text-white mb-2">Instância WhatsApp (quem fará a cobrança)</label>
+                <select
+                  value={formData.instanceId}
+                  onChange={(e) => setFormData({ ...formData, instanceId: e.target.value })}
+                  className="w-full px-4 py-2 bg-gray-800 border border-white/20 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                  style={{ backgroundColor: '#1f2937', color: 'white', appearance: 'auto' }}
+                >
+                  {instanceOptions.map(opt => (
+                    <option key={opt.value} value={opt.value} style={{ backgroundColor: '#1f2937', color: 'white' }}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
               
               <div>

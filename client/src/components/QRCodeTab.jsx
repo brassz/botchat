@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw, CheckCircle, AlertCircle, LogOut } from 'lucide-react'
 import axios from 'axios'
+import InstanceSelector from './InstanceSelector'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002')
 
-const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
+const QRCodeTab = ({ whatsappStatus, onStatusChange, selectedInstance, onSelectInstance }) => {
   const [qrCode, setQrCode] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [connected, setConnected] = useState(whatsappStatus)
 
-  const fetchQRCode = async () => {
+  const fetchQRCode = async (silent = false) => {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       setError(null)
       const response = await axios.get(`${API_URL}/api/whatsapp/qrcode`)
       
@@ -40,7 +41,7 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
       setError('Erro ao buscar QR Code. Tente novamente.')
       setQrCode(null)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -49,12 +50,12 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
       setLoading(true)
       setError(null)
       const response = await axios.post(`${API_URL}/api/whatsapp/init`, {}, {
-        timeout: 10000
+        timeout: 90000
       })
       
       if (response.data.success) {
-        // Aguardar um pouco e buscar o QR Code
-        setTimeout(fetchQRCode, 2000)
+        // Buscar QR imediatamente e depois a cada 2s via polling
+        fetchQRCode(true)
       }
     } catch (err) {
       console.error('Erro ao inicializar WhatsApp:', err)
@@ -78,8 +79,10 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
         onStatusChange(false)
       }
       
-      // Desconectar
-      const response = await axios.post(`${API_URL}/api/whatsapp/disconnect`, {}, {
+      // Desconectar a instância selecionada
+      const response = await axios.post(`${API_URL}/api/whatsapp/disconnect`, {
+        instanceId: selectedInstance
+      }, {
         timeout: 10000
       })
       
@@ -91,7 +94,7 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
             const initResponse = await axios.post(`${API_URL}/api/whatsapp/init`, {
               forceReconnect: true
             }, {
-              timeout: 10000
+              timeout: 90000
             })
             
             if (initResponse.data.success) {
@@ -151,30 +154,48 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
   }
 
   useEffect(() => {
-    // Buscar QR Code inicial
-    if (!whatsappStatus) {
-      fetchQRCode()
-    } else {
+    if (whatsappStatus) {
       setConnected(true)
       setQrCode(null)
+      return
     }
 
-    // Polling para verificar status e QR Code
-    const interval = setInterval(() => {
-      if (!connected) {
-        fetchQRCode()
+    setConnected(false)
+    // Ao abrir a aba sem conexão: inicializar (cria instância) e buscar QR
+    const initAndFetch = async () => {
+      try {
+        setLoading(true)
+        await axios.post(`${API_URL}/api/whatsapp/init`, {}, { timeout: 90000 })
+      } catch (e) {
+        setError(e.response?.data?.error || e.message || 'Erro ao inicializar')
       }
-    }, 3000) // Verificar a cada 3 segundos
+      setLoading(false)
+      fetchQRCode(true)
+    }
+    initAndFetch()
+
+    // Polling: buscar QR/status a cada 2s até conectar ou exibir QR
+    const interval = setInterval(() => {
+      fetchQRCode(true)
+    }, 2000)
     
     return () => clearInterval(interval)
-  }, [whatsappStatus, connected])
+  }, [whatsappStatus])
 
   return (
     <div className="glass rounded-2xl p-8">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-white mb-6">
-          📱 Conexão WhatsApp
-        </h2>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+          <h2 className="text-2xl font-bold text-white">
+            📱 Conexão WhatsApp
+          </h2>
+          {onSelectInstance && (
+            <InstanceSelector
+              selectedInstance={selectedInstance}
+              onSelect={onSelectInstance}
+            />
+          )}
+        </div>
 
         {connected ? (
           <div className="flex flex-col items-center">
@@ -187,14 +208,16 @@ const QRCodeTab = ({ whatsappStatus, onStatusChange }) => {
             <p className="text-white/60 text-sm mb-6">
               O sistema está pronto para enviar mensagens
             </p>
-            <button
-              onClick={disconnectWhatsApp}
-              disabled={loading}
-              className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-lg flex items-center gap-2 transition-colors disabled:opacity-50"
-            >
-              <LogOut className="w-5 h-5" />
-              {loading ? 'Desconectando...' : 'Desconectar WhatsApp'}
-            </button>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={disconnectWhatsApp}
+                disabled={loading}
+                className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              >
+                <LogOut className="w-5 h-5" />
+                {loading ? 'Desconectando...' : 'Desconectar WhatsApp'}
+              </button>
+            </div>
           </div>
         ) : (
           <>

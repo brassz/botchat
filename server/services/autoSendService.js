@@ -82,7 +82,8 @@ function createCronExpression(time, days) {
 // Executar agendamento
 async function executeSchedule(schedule) {
   try {
-    console.log(`🔄 Executando agendamento: ${schedule.name} (${schedule.id})`);
+    const instanceId = schedule.instanceId || null;
+    console.log(`🔄 Executando agendamento: ${schedule.name} (${schedule.id})` + (instanceId ? ` [instância: ${instanceId}]` : ''));
     
     const { company, filters } = schedule;
     const delayMinutes = schedule.delayMinutes || 7;
@@ -119,9 +120,9 @@ async function executeSchedule(schedule) {
         new Map(compLoans.map(loan => [loan.id, loan])).values()
       );
       
-      // Adicionar à fila com a empresa correta
+      // Adicionar à fila com a empresa correta e instância (se definida)
       uniqueCompLoans.forEach(loan => {
-        queueService.addToQueue(loan, comp, delayMinutes);
+        queueService.addToQueue(loan, comp, delayMinutes, 'cobranca', instanceId);
       });
       
       totalLoans += uniqueCompLoans.length;
@@ -196,6 +197,7 @@ function createSchedule(scheduleData) {
     days: scheduleData.days, // ['all'] ou ['monday', 'tuesday']
     filters: scheduleData.filters, // ['dueToday', 'overdue', 'installments']
     delayMinutes: scheduleData.delayMinutes || 7,
+    instanceId: scheduleData.instanceId || null, // Instância WhatsApp que fará a cobrança
     active: scheduleData.active !== false,
     createdAt: new Date().toISOString(),
     lastRun: null,

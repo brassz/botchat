@@ -40,7 +40,28 @@ Chave: ${company.pixKey}
   return message;
 }
 
+/**
+ * Mensagem fixa de remarketing para clientes quitados
+ */
+const REMARKETING_MESSAGE = `🚨 NOVIXCRED LIBEROU CRÉDITO ESPECIAL PRA VOCÊ! 🚨
+
+Você já foi nosso cliente e, por isso, pode ter um valor pré-liberado com condições diferenciadas neste momento.
+
+🔥 Aprovação rápida
+🔥 Pouca burocracia
+🔥 Dinheiro na conta em pouco tempo
+
+Se precisa de dinheiro para resolver pendências, investir ou simplesmente ter mais tranquilidade, essa é a hora de aproveitar.
+
+👉 Chama agora e consulte seu limite — pode ser liberado hoje mesmo.
+NOVIXCRED | Seu crédito, na hora certa.`;
+
+function generateRemarketingMessage() {
+  return REMARKETING_MESSAGE;
+}
+
 module.exports = {
-  generateMessage
+  generateMessage,
+  generateRemarketingMessage
 };
 
