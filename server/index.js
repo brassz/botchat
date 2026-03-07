@@ -315,6 +315,17 @@ app.get('/api/loans/due-today', async (req, res) => {
   }
 });
 
+// Buscar empréstimos que vencem amanhã (lembretes)
+app.get('/api/loans/due-tomorrow', async (req, res) => {
+  try {
+    const company = req.query.company || null;
+    const loans = await loanService.getDueTomorrowLoans(company);
+    res.json({ success: true, data: loans, count: loans.length });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // Buscar parcelamentos
 app.get('/api/loans/installments', async (req, res) => {
   try {

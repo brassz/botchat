@@ -21,6 +21,7 @@ import MessageLog from './MessageLog'
 import QRCodeTab from './QRCodeTab'
 import AutoSendTab from './AutoSendTab'
 import RemarketingTab from './RemarketingTab'
+import RemindersTab from './RemindersTab'
 
 const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002')
 
@@ -40,7 +41,7 @@ const Dashboard = ({ socket, whatsappStatus, onInstanceChange }) => {
   })
   const [messageLog, setMessageLog] = useState([])
   const [filter, setFilter] = useState('all') // all, overdue, dueToday, installments
-  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode, autosend, remarketing
+  const [activeTab, setActiveTab] = useState('cobranca') // cobranca, qrcode, autosend, remarketing, lembretes
   const [selectedInstance, setSelectedInstance] = useState(null)
 
   useEffect(() => {
@@ -280,6 +281,16 @@ const Dashboard = ({ socket, whatsappStatus, onInstanceChange }) => {
             >
               🎯 Remarketing
             </button>
+            <button
+              onClick={() => setActiveTab('lembretes')}
+              className={`flex-1 px-6 py-3 rounded-lg font-semibold transition-colors ${
+                activeTab === 'lembretes'
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              🔔 Lembretes
+            </button>
           </div>
         </div>
 
@@ -302,6 +313,18 @@ const Dashboard = ({ socket, whatsappStatus, onInstanceChange }) => {
           <RemarketingTab
             socket={socket}
             whatsappStatus={whatsappStatus}
+          />
+        ) : activeTab === 'lembretes' ? (
+          <RemindersTab
+            socket={socket}
+            whatsappStatus={whatsappStatus}
+            selectedCompany={selectedCompany}
+            selectedInstance={selectedInstance}
+            onSelectCompany={setSelectedCompany}
+            onSelectInstance={(id) => {
+              setSelectedInstance(id)
+              onInstanceChange?.()
+            }}
           />
         ) : (
           <>

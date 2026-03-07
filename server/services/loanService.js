@@ -83,6 +83,73 @@ async function getOverdueLoans(company = null) {
 }
 
 /**
+ * Obtém a data de amanhã no formato YYYY-MM-DD
+ */
+function getTomorrowLocal() {
+  const now = new Date();
+  now.setDate(now.getDate() + 1);
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Busca empréstimos que vencem amanhã (due_date = amanhã)
+ */
+async function getDueTomorrowLoans(company = null) {
+  try {
+    const supabase = getSupabaseClient(company);
+    const tomorrow = getTomorrowLocal();
+
+    let query = supabase
+      .from('loans')
+      .select(`
+        *,
+        clients (
+          id,
+          name,
+          phone,
+          email,
+          cpf
+        )
+      `)
+      .gte('due_date', tomorrow)
+      .lte('due_date', tomorrow)
+      .not('status', 'in', '(paid,cancelled)');
+
+    const { data, error } = await query;
+
+    if (error) throw error;
+
+    const loansWithCalculations = (data || []).map((loan) => {
+      const originalAmount = parseFloat(loan.original_amount || loan.amount || 0);
+      const totalAmount = parseFloat(loan.total_amount || 0);
+      const interestRate = parseFloat(loan.interest_rate || 0);
+      const remainingAmount = totalAmount;
+      const interest = totalAmount - originalAmount;
+
+      return {
+        ...loan,
+        originalAmount,
+        remainingAmount,
+        interest,
+        interestRate,
+        amountWithoutInterest: originalAmount,
+        fine: 0,
+        totalDue: totalAmount
+      };
+    });
+
+    console.log(`🔔 Lembretes: encontrados ${loansWithCalculations.length} empréstimos que vencem amanhã (${tomorrow})`);
+    return loansWithCalculations;
+  } catch (error) {
+    console.error('Erro ao buscar empréstimos que vencem amanhã:', error);
+    throw error;
+  }
+}
+
+/**
  * Busca empréstimos que vencem hoje (due_date = hoje)
  */
 async function getDueTodayLoans(company = null) {
@@ -463,6 +530,7 @@ function formatCurrency(value) {
 module.exports = {
   getOverdueLoans,
   getDueTodayLoans,
+  getDueTomorrowLoans,
   getInstallmentLoans,
   getPaidLoans,
   calculateRemainingAmount,

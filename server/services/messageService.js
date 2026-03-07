@@ -41,6 +41,48 @@ Chave: ${company.pixKey}
 }
 
 /**
+ * Gera mensagem de lembrete - empréstimo que vence amanhã
+ * Texto formatado com PIX, deixando claro que é apenas um lembrete
+ */
+function generateReminderMessage(loan, companyKey) {
+  const company = companies[companyKey];
+  if (!company) {
+    throw new Error(`Empresa ${companyKey} não encontrada`);
+  }
+
+  const client = loan.clients;
+  const dueDate = formatDate(loan.due_date);
+  const originalAmount = parseFloat(loan.original_amount || loan.amount || 0);
+  const totalAmount = parseFloat(loan.total_amount || loan.amount || 0);
+  const interestAmount = totalAmount - originalAmount;
+  const totalValue = totalAmount.toFixed(2).replace('.', ',');
+  const interestValue = interestAmount.toFixed(2).replace('.', ',');
+
+  const message = `🔔 *LEMBRETE – ${company.name}*
+
+Olá, ${client.name}!
+
+Este é um *lembrete amigável* de que seu empréstimo vence *amanhã* (${dueDate}).
+
+📅 *Data de vencimento:* ${dueDate}
+💵 *Valor total:* R$ ${totalValue}
+📊 *Juros:* R$ ${interestValue}
+💳 *Pagamento mínimo:* R$ ${interestValue}
+
+💳 *PIX para pagamento*
+• Banco: ${company.pixBank}
+• Titular: ${company.pixName}
+• Chave: ${company.pixKey}
+
+_Esta mensagem é apenas um lembrete. Não é uma cobrança._
+_Realize o pagamento até amanhã para evitar multas._
+
+*Salve este contato oficial da empresa. Qualquer dúvida, entre em contato.*`;
+
+  return message;
+}
+
+/**
  * Mensagem fixa de remarketing para clientes quitados
  */
 const REMARKETING_MESSAGE = `🚨 NOVIXCRED LIBEROU CRÉDITO ESPECIAL PRA VOCÊ! 🚨
@@ -62,6 +104,7 @@ function generateRemarketingMessage() {
 
 module.exports = {
   generateMessage,
+  generateReminderMessage,
   generateRemarketingMessage
 };
 

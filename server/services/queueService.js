@@ -3,6 +3,7 @@ const messageService = require('./messageService');
 
 const MESSAGE_TYPE_COBRANCA = 'cobranca';
 const MESSAGE_TYPE_REMARKETING = 'remarketing';
+const MESSAGE_TYPE_REMINDER = 'reminder';
 
 class MessageQueue {
   constructor() {
@@ -79,9 +80,14 @@ class MessageQueue {
           isFirstMessage = false;
         }
 
-        const message = item.messageType === MESSAGE_TYPE_REMARKETING
-          ? messageService.generateRemarketingMessage()
-          : messageService.generateMessage(item.loan, item.companyKey);
+        let message;
+        if (item.messageType === MESSAGE_TYPE_REMARKETING) {
+          message = messageService.generateRemarketingMessage();
+        } else if (item.messageType === MESSAGE_TYPE_REMINDER) {
+          message = messageService.generateReminderMessage(item.loan, item.companyKey);
+        } else {
+          message = messageService.generateMessage(item.loan, item.companyKey);
+        }
 
         const phoneNumber = item.loan.clients.phone;
         const clientName = item.loan.clients?.name || 'Cliente';
